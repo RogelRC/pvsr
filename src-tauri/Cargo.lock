@@ -3,6 +3,23 @@
 version = 3
 
 [[package]]
+name = "Sistema_de_Diezmos_PVSR"
+version = "0.2.4"
+dependencies = [
+ "chrono",
+ "dirs",
+ "log",
+ "rand 0.8.5",
+ "rusqlite",
+ "rust_xlsxwriter",
+ "serde",
+ "serde_json",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-log",
+]
+
+[[package]]
 name = "addr2line"
 version = "0.24.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -101,22 +118,6 @@ name = "anyhow"
 version = "1.0.98"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e16d2d3311acee920a9eb8d33b8cbc1787ce4a264e85f964c2404b969bdcd487"
-
-[[package]]
-name = "app"
-version = "0.1.4"
-dependencies = [
- "chrono",
- "log",
- "rand 0.8.5",
- "rusqlite",
- "rust_xlsxwriter",
- "serde",
- "serde_json",
- "tauri",
- "tauri-build",
- "tauri-plugin-log",
-]
 
 [[package]]
 name = "arrayvec"

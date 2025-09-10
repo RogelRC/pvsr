@@ -12,39 +12,34 @@ export default function Header() {
   const linkClassname = `flex items-center justify-center text-gray-500 ${theme === "dark" ? "hover:text-white" : "hover:text-black"} transition-all duration-300`;
   const pathname = usePathname();
 
+
   return <div className={"flex flex-col w-full h-fit"}>
-    <div className={"flex w-full h-fit items-center px-40 py-2 gap-6"}>
+    <div className={"grid grid-cols-5 w-full h-fit items-center px-40 py-2 gap-6"}>
       <span className={`${theme === "dark" ? "bg-white text-black" : "bg-black text-white"} font-bold px-4 py-2 rounded-md mr-auto`}>Diezmos PVSR</span>
-      <Link href={"/"} className={linkClassname + (pathname === "/" ? ` font-bold` : "")}>
-        Inicio
-      </Link>
-      <Link href={"/usuarios"} className={linkClassname + (pathname === "/usuarios/" ? ` font-bold` : "")}>
-        Usuarios
-      </Link>
-      <Link href={"/diezmos"} className={linkClassname + (pathname === "/diezmos/" ? ` font-bold` : "")}>
-        Diezmos
-      </Link>
-      <Link href={"/territorios"} className={linkClassname + (pathname === "/territorios/" ? ` font-bold` : "")}>
-        Territorios
-      </Link>
-      <Link href={"/estadisticas"} className={linkClassname + (pathname === "/estadisticas/" ? ` font-bold` : "")}>
-        Estadísticas
-      </Link>
-      <Link href={"/reportes"} className={linkClassname + (pathname === "/reportes/" ? ` font-bold` : "")}>
-        Reportes
-      </Link>
-      {/*
-            <Link href={"/debug"} className={linkClassname + (pathname === "/debug/" ? ` font-bold` : "")}>
-        Debug
-      </Link>
-      */}
-      <Link href={"/acercade"} className={linkClassname + " ml-auto" + (pathname === "/acercade/" ? ` font-bold` : "")}>
-        Acerca de
-      </Link>
-      <Link href={"/contacto"} className={linkClassname + (pathname === "/contacto/" ? ` font-bold` : "")}>
-        Contacto
-      </Link>
-      <ThemeButton />
+      <div className="flex w-full mr-auto gap-6 col-span-3 justify-center">
+        <Link href={"/"} className={linkClassname + (pathname === "/" ? ` font-bold !text-green-500` : "")}>
+          Inicio
+        </Link>
+        <Link href={"/usuarios"} className={linkClassname + (pathname === "/usuarios/" ? ` font-bold !text-green-500` : "")}>
+          Usuarios
+        </Link>
+        <Link href={"/diezmos"} className={linkClassname + (pathname === "/diezmos/" ? ` font-bold !text-green-500` : "")}>
+          Diezmos
+        </Link>
+        <Link href={"/territorios"} className={linkClassname + (pathname === "/territorios/" ? ` font-bold !text-green-500` : "")}>
+          Territorios
+        </Link>
+        <Link href={"/estadisticas"} className={linkClassname + (pathname === "/estadisticas/" ? ` font-bold !text-green-500` : "")}>
+          Estadísticas
+        </Link>
+        <Link href={"/reportes"} className={linkClassname + (pathname === "/reportes/" ? ` font-bold !text-green-500` : "")}>
+          Reportes
+        </Link>
+        
+      </div>
+      <div className="flex w-full justify-end">
+        <ThemeButton />
+      </div>
 
     </div>
     <Separator />

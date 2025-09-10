@@ -5,7 +5,7 @@ use tauri::{AppHandle, Manager};
 #[derive(Serialize, Deserialize)]
 pub struct Diezmo {
     pub id: Option<i32>,
-    pub monto: i32,
+    pub monto: f64, // Cambia a f64
     pub moneda: String,
     pub fecha: String, // formato YYYY-MM-DD
     pub usuario: i32,
@@ -56,7 +56,7 @@ pub fn obtener_diezmos(app: AppHandle) -> Result<Vec<serde_json::Value>, String>
     let rows = stmt
         .query_map([], |row| {
             let id: i32 = row.get(0)?;
-            let monto: i32 = row.get(1)?;
+            let monto: f64 = row.get(1)?; // Cambia a f64
             let moneda: String = row.get(2)?;
             let fecha: String = row.get(3)?;
             let codigo_transaccion: Option<String> = row.get(4)?;
@@ -85,13 +85,14 @@ pub fn modificar_diezmo(app: AppHandle, diezmo: Diezmo) -> Result<(), String> {
     if let Some(id) = diezmo.id {
         let conn = get_connection(&app).map_err(|e| e.to_string())?;
         conn.execute(
-            "UPDATE diezmos SET monto = ?1, moneda = ?2, fecha = ?3, usuario = ?4, codigo_transaccion = ?5 WHERE id = ?6",
+            "UPDATE diezmos SET monto = ?1, moneda = ?2, fecha = ?3, usuario = ?4, codigo_transaccion = ?5, numero_telefono = ?6 WHERE id = ?7",
             params![
-                diezmo.monto,
+                diezmo.monto, // f64
                 diezmo.moneda,
                 diezmo.fecha,
                 diezmo.usuario,
                 diezmo.codigo_transaccion,
+                diezmo.numero_telefono,
                 id
             ],
         )
@@ -219,7 +220,7 @@ pub fn diezmos_por_usuario_en_intervalo(
     let rows = stmt
         .query_map(params![usuario_id, fecha_inicio, fecha_fin], |row| {
             let id: i32 = row.get(0)?;
-            let monto: i32 = row.get(1)?;
+            let monto: f64 = row.get(1)?; // Cambia a f64
             let moneda: String = row.get(2)?;
             let fecha: String = row.get(3)?;
             let usuario: i32 = row.get(4)?;
@@ -249,7 +250,7 @@ pub fn diezmos_por_usuario_y_fecha(
     let conn = get_connection(&app).map_err(|e| e.to_string())?;
     let mut stmt = conn
         .prepare(
-            "SELECT id, monto, moneda, fecha, codigo_transaccion
+            "SELECT id, monto, moneda, fecha, codigo_transaccion, numero_telefono
              FROM diezmos
              WHERE usuario = ?1 AND fecha BETWEEN ?2 AND ?3
              ORDER BY fecha DESC",
@@ -260,7 +261,7 @@ pub fn diezmos_por_usuario_y_fecha(
         .query_map(params![usuario_id, fecha_inicio, fecha_fin], |row| {
             Ok(Diezmo {
                 id: Some(row.get(0)?),
-                monto: row.get(1)?,
+                monto: row.get(1)?, // f64
                 moneda: row.get(2)?,
                 fecha: row.get(3)?,
                 usuario: usuario_id,

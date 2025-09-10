@@ -54,6 +54,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover"
+import { reverse } from "dns";
 
 
 interface Diezmo {
@@ -90,7 +91,7 @@ export default function Diezmos() {
   const [fecha, setFecha] = useState("");
   const [usuario, setUsuario] = useState("");
   const [searchUsuario, setSearchUsuario] = useState("");
-  const [mostrarCodigoTransaccion, setMostrarCodigoTransaccion] = useState(false);
+  const [esTransferencia, setEsTransferencia] = useState(false);
   const [codigoTransaccion, setCodigoTransaccion] = useState("");
   const [numeroTelefono, setNumeroTelefono] = useState("");
   const [searchTable, setSearchTable] = useState("");
@@ -115,6 +116,21 @@ export default function Diezmos() {
   const [openMonedaEdit, setOpenMonedaEdit] = useState(false);
   const [searchMoneda, setSearchMoneda] = useState("");
   const [searchMonedaEdit, setSearchMonedaEdit] = useState("");
+
+  const [billetes, setBilletes] = useState({
+    1: 0,
+    3: 0,
+    5: 0,
+    10: 0,
+    20: 0,
+    50: 0,
+    100: 0,
+    200: 0,
+    500: 0,
+    1000: 0
+  });
+  const [isCalculatorOpen, setIsCalculatorOpen] = useState(false);
+
   const DIEZMOS_POR_PAGINA = 50;
   const USUARIOS_POR_PAGINA = 20;
 
@@ -144,7 +160,8 @@ export default function Diezmos() {
   const fetchDiezmos = async () => {
     try {
       const data = await invoke<Diezmo[]>("obtener_diezmos");
-      setDiezmos(data);
+      setDiezmos(data.reverse());
+      console.log(data)
     } catch (error) {
       console.error("Error al obtener diezmos:", error);
       toast.error("Error al cargar los diezmos");
@@ -187,6 +204,23 @@ export default function Diezmos() {
     }
   };
 
+  // En handleSubmit y handleEdit, asegúrate de que el monto sea un número real (float) y no entero.
+  const resetCalculator = () => {
+    setBilletes({
+      1: 0,
+      3: 0,
+      5: 0,
+      10: 0,
+      20: 0,
+      50: 0,
+      100: 0,
+      200: 0,
+      500: 0,
+      1000: 0
+    });
+    setIsCalculatorOpen(false);
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (usuarios.length === 0) {
@@ -197,12 +231,12 @@ export default function Diezmos() {
     try {
       await invoke("crear_diezmo", {
         diezmo: {
-          monto: parseInt(monto),
+          monto: parseFloat(monto), // <-- Cambia a parseFloat
           moneda,
           fecha,
           usuario: parseInt(usuario),
-          codigo_transaccion: mostrarCodigoTransaccion ? codigoTransaccion || "missing" : null,
-          numero_telefono: mostrarCodigoTransaccion ? numeroTelefono || "missing": null
+          codigo_transaccion: esTransferencia ? codigoTransaccion : null,
+          numero_telefono: esTransferencia ? numeroTelefono : null
         },
       });
       await fetchDiezmos();
@@ -220,16 +254,20 @@ export default function Diezmos() {
       toast.error("No hay usuarios disponibles o no se seleccionó un diezmo.");
       return;
     }
+    
+    // Reset calculator when starting to edit
+    resetCalculator();
     if (!validateForm()) return;
     try {
       await invoke("modificar_diezmo", {
         diezmo: {
           id: editDiezmo.id,
-          monto: parseInt(monto),
+          monto: parseFloat(monto), // <-- Cambia a parseFloat
           moneda,
           fecha,
           usuario: parseInt(usuario),
-          codigo_transaccion: mostrarCodigoTransaccion ? codigoTransaccion : null,
+          codigo_transaccion: esTransferencia ? codigoTransaccion : null,
+          numero_telefono: esTransferencia ? numeroTelefono : null,
         },
       });
       await fetchDiezmos();
@@ -260,11 +298,42 @@ export default function Diezmos() {
     setMoneda(diezmo.moneda);
     setFecha(diezmo.fecha);
     setUsuario(diezmo.usuario.toString());
-    setMostrarCodigoTransaccion(!!diezmo.codigo_transaccion);
+    setEsTransferencia(!!diezmo.codigo_transaccion);
     setCodigoTransaccion(diezmo.codigo_transaccion || "");
+    setNumeroTelefono(diezmo.numero_telefono || "");
     setOpenMonedaEdit(false);
     setSearchMonedaEdit("");
-    // No resetear los filtros ni las páginas al editar para mantener el estado actual
+    resetCalculator();
+  };
+
+  const handleCancelarEdicion = () => {
+    setEditDiezmo(null);
+    setMonto("");
+    setMoneda("");
+    setFecha("");
+    setUsuario("");
+    setEsTransferencia(false);
+    setCodigoTransaccion("");
+    setNumeroTelefono("");
+    resetCalculator();
+  };
+
+  const handleOpenNuevoDiezmo = () => {
+    setEditDiezmo(null);
+    setMonto("");
+    setMoneda("");
+    setFecha("");
+    setUsuario("");
+    setEsTransferencia(false);
+    setCodigoTransaccion("");
+    setNumeroTelefono("");
+    setPaginaUsuarios(1);
+    setFilterId("");
+    setFilterNombre("");
+    setFilterApellidos("");
+    setFilterTerritorio("");
+    setOpenMoneda(false);
+    setSearchMoneda("");
   };
 
   const validateForm = () => {
@@ -292,8 +361,9 @@ export default function Diezmos() {
     setMoneda("");
     setFecha("");
     setUsuario("");
-    setMostrarCodigoTransaccion(false);
+    setEsTransferencia(false);
     setCodigoTransaccion("");
+    setNumeroTelefono("");
     setPaginaUsuarios(1);
     setFilterId("");
     setFilterNombre("");
@@ -301,19 +371,7 @@ export default function Diezmos() {
     setFilterTerritorio("");
     setOpenMoneda(false);
     setSearchMoneda("");
-    resetDiezmoFilters();
-  };
-
-  const resetDiezmoFilters = () => {
-    setFilterDiezmoId("");
-    setFilterDiezmoMonto("");
-    setFilterDiezmoMoneda("");
-    setFilterDiezmoFecha("");
-    setFilterDiezmoUsuario("");
-    setFilterDiezmoCodigoTransaccion("");
-    setFilterDiezmoTelefono("");
-    setSearchTable("");
-    setPaginaActual(1);
+    // No llamar a resetDiezmoFilters aquí
   };
 
   // Funciones para hold to scroll
@@ -414,8 +472,8 @@ export default function Diezmos() {
   );
 
   return (
-    <div className="h-full w-full flex-col px-40 py-2 gap-2 overflow-hidden">
-      <div className="flex flex-col h-full w-full gap-2">
+    <div className="h-full w-full flex flex-col px-40 py-2 gap-2 overflow-hidden">
+      <div className="flex flex-col h-full w-full gap-2 flex-1">
         <div className="flex w-full h-fit gap-2">
           <div className="flex gap-2 flex-1">
             <Popover>
@@ -504,7 +562,7 @@ export default function Diezmos() {
           </div>
           <Dialog>
             <DialogTrigger asChild>
-              <Button variant="outline">
+              <Button variant="outline" onClick={handleOpenNuevoDiezmo}>
                 <Plus />
               </Button>
             </DialogTrigger>
@@ -513,112 +571,6 @@ export default function Diezmos() {
                 <DialogHeader>
                   <DialogTitle>Nuevo diezmo</DialogTitle>
                 </DialogHeader>
-                <Input
-                  type="number"
-                  placeholder="Monto *"
-                  value={monto}
-                  onChange={(e) => setMonto(e.target.value)}
-                />
-                <Popover open={openMoneda} onOpenChange={setOpenMoneda}>
-                  <PopoverTrigger asChild>
-                    <Button
-                      variant="outline"
-                      role="combobox"
-                      aria-expanded={openMoneda}
-                      className="w-full justify-between"
-                    >
-                      {moneda || "Seleccionar moneda..."}
-                      <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
-                    </Button>
-                  </PopoverTrigger>
-                  <PopoverContent className="w-full p-0">
-                    <Command>
-                      <CommandInput
-                        placeholder="Buscar moneda..."
-                        value={searchMoneda}
-                        onValueChange={setSearchMoneda}
-                      />
-                      <CommandList>
-                        <CommandEmpty>
-                          <div className="flex flex-col gap-2 p-2">
-                            <p className="text-sm text-muted-foreground">No se encontró moneda.</p>
-                            {searchMoneda && (
-                              <Button
-                                variant="outline"
-                                size="sm"
-                                onClick={() => {
-                                  setMoneda(searchMoneda);
-                                  setSearchMoneda("");
-                                  setOpenMoneda(false);
-                                }}
-                              >
-                                Usar "{searchMoneda}" como nueva moneda
-                              </Button>
-                            )}
-                          </div>
-                        </CommandEmpty>
-                        <CommandGroup>
-                          {monedasUnicas
-                            .filter(monedaItem =>
-                              monedaItem.toLowerCase().includes(searchMoneda.toLowerCase())
-                            )
-                            .map((monedaItem) => (
-                              <CommandItem
-                                key={monedaItem}
-                                value={monedaItem}
-                                onSelect={(currentValue) => {
-                                  setMoneda(currentValue);
-                                  setSearchMoneda("");
-                                  setOpenMoneda(false);
-                                }}
-                              >
-                                <Check
-                                  className={cn(
-                                    "mr-2 h-4 w-4",
-                                    moneda === monedaItem ? "opacity-100" : "opacity-0"
-                                  )}
-                                />
-                                {monedaItem}
-                              </CommandItem>
-                            ))}
-                        </CommandGroup>
-                      </CommandList>
-                    </Command>
-                  </PopoverContent>
-                </Popover>
-                <Input
-                  type="date"
-                  placeholder="Fecha *"
-                  value={fecha}
-                  onChange={(e) => setFecha(e.target.value)}
-                />
-                <div className="flex items-center gap-2">
-                  <input
-                    type="checkbox"
-                    id="mostrarCodigoTransaccion"
-                    checked={mostrarCodigoTransaccion}
-                    onChange={(e) => setMostrarCodigoTransaccion(e.target.checked)}
-                    className="h-4 w-4"
-                  />
-                  <Label htmlFor="mostrarCodigoTransaccion">Incluir código de transacción</Label>
-                </div>
-                {mostrarCodigoTransaccion && (
-                  <div className="flex gap-2">
-                    <Input
-                      type="text"
-                      placeholder="Código de transacción"
-                      value={codigoTransaccion}
-                      onChange={(e) => setCodigoTransaccion(e.target.value)}
-                    />
-                    <Input
-                      type="text"
-                      placeholder="Número de teléfono"
-                      value={numeroTelefono}
-                      onChange={(e) => setNumeroTelefono(e.target.value)}
-                    />
-                  </div>
-
-                )}
                 <div className="flex gap-2">
                   <Select value={usuario} onValueChange={setUsuario}>
                     <SelectTrigger>
@@ -729,6 +681,210 @@ export default function Diezmos() {
                     </PopoverContent>
                   </Popover>
                 </div>
+                <Input
+                  type="date"
+                  placeholder="Fecha *"
+                  value={fecha}
+                  onChange={(e) => setFecha(e.target.value)}
+                />
+                <Popover open={openMoneda} onOpenChange={setOpenMoneda}>
+                  <PopoverTrigger asChild>
+                    <Button
+                      variant="outline"
+                      role="combobox"
+                      aria-expanded={openMoneda}
+                      className="w-full justify-between"
+                    >
+                      {moneda || "Seleccionar moneda..."}
+                      <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+                    </Button>
+                  </PopoverTrigger>
+                  <PopoverContent className="w-full p-0">
+                    <Command>
+                      <CommandInput
+                        placeholder="Buscar moneda..."
+                        value={searchMoneda}
+                        onValueChange={setSearchMoneda}
+                      />
+                      <CommandList>
+                        <CommandEmpty>
+                          <div className="flex flex-col gap-2 p-2">
+                            <p className="text-sm text-muted-foreground">No se encontró moneda.</p>
+                            {searchMoneda && (
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={() => {
+                                  setMoneda(searchMoneda);
+                                  setSearchMoneda("");
+                                  setOpenMoneda(false);
+                                  resetCalculator();
+                                }}
+                              >
+                                Usar "{searchMoneda}" como nueva moneda
+                              </Button>
+                            )}
+                          </div>
+                        </CommandEmpty>
+                        <CommandGroup>
+                          {monedasUnicas
+                            .filter(monedaItem =>
+                              monedaItem.toLowerCase().includes(searchMoneda.toLowerCase())
+                            )
+                            .map((monedaItem) => (
+                              <CommandItem
+                                key={monedaItem}
+                                value={monedaItem}
+                                onSelect={(currentValue) => {
+                                  setMoneda(currentValue);
+                                  setSearchMoneda("");
+                                  setOpenMoneda(false);
+                                  resetCalculator();
+                                }}
+                              >
+                                <Check
+                                  className={cn(
+                                    "mr-2 h-4 w-4",
+                                    moneda === monedaItem ? "opacity-100" : "opacity-0"
+                                  )}
+                                />
+                                {monedaItem}
+                              </CommandItem>
+                            ))}
+                        </CommandGroup>
+                      </CommandList>
+                    </Command>
+                  </PopoverContent>
+                </Popover>
+                <div className="flex items-center gap-2">
+                  <Input
+                  type="number"
+                  placeholder="Monto *"
+                  value={monto}
+                  onChange={(e) => setMonto(e.target.value)}
+                  className="flex-1"
+                  />
+                  <Popover open={isCalculatorOpen} onOpenChange={setIsCalculatorOpen}>
+                  <PopoverTrigger asChild>
+                    <Button
+                    type="button"
+                    variant="outline"
+                    aria-label="Abrir calculadora"
+                    >
+                    <svg width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                      <rect x="3" y="3" width="18" height="18" rx="2" />
+                      <rect x="7" y="7" width="10" height="4" rx="1" />
+                      <circle cx="8.5" cy="15.5" r="1" />
+                      <circle cx="12" cy="15.5" r="1" />
+                      <circle cx="15.5" cy="15.5" r="1" />
+                    </svg>
+                    </Button>
+                  </PopoverTrigger>
+                  <PopoverContent className="w-80">
+                    <div className="flex flex-col gap-4">
+                      <div className="space-y-2">
+                        <h4 className="font-medium text-center">Calculadora</h4>
+                        <div className="space-y-2">
+                          {Object.entries(billetes).map(([denominacion, cantidad]) => (
+                            <div key={denominacion} className="flex items-center justify-between">
+                              <Label className="w-16">Bs. {denominacion}</Label>
+                              <div className="flex items-center gap-2">
+                                <Input
+                                  type="number"
+                                  min="0"
+                                  value={cantidad}
+                                  onChange={(e) => {
+                                    const newValue = parseInt(e.target.value) || 0;
+                                    setBilletes(prev => ({
+                                      ...prev,
+                                      [denominacion]: newValue >= 0 ? newValue : 0
+                                    }));
+                                  }}
+                                  className="w-20"
+                                />
+                                <span className="w-20 text-muted-foreground text-right">= Bs. {parseInt(denominacion) * (cantidad || 0)}</span>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                        <div className="border-t pt-2 mt-2 flex justify-between items-center">
+                          <span className="font-medium">Total:</span>
+                          <span className="font-bold">
+                            Bs. {Object.entries(billetes).reduce((total, [denominacion, cantidad]) => {
+                              return total + (parseInt(denominacion) * (cantidad || 0));
+                            }, 0)}
+                          </span>
+                        </div>
+                        <div className="flex justify-end gap-2 mt-2">
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => {
+                              setBilletes({
+                                1: 0,
+                                3: 0,
+                                5: 0,
+                                10: 0,
+                                20: 0,
+                                50: 0,
+                                100: 0,
+                                200: 0,
+                                500: 0,
+                                1000: 0
+                              });
+                              setIsCalculatorOpen(false);
+                            }}
+                          >
+                            Limpiar
+                          </Button>
+                          <Button
+                            size="sm"
+                            onClick={() => {
+                              const total = Object.entries(billetes).reduce((sum, [denominacion, cantidad]) => {
+                                return sum + (parseInt(denominacion) * (cantidad || 0));
+                              }, 0);
+                              setMonto(total.toString());
+                              setIsCalculatorOpen(false);
+                            }}
+                          >
+                            Usar monto
+                          </Button>
+                        </div>
+                      </div>
+                    </div>
+                  </PopoverContent>
+                  </Popover>
+                </div>
+
+
+                <div className="flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    id="es-transferencia"
+                    checked={esTransferencia}
+                    onChange={(e) => setEsTransferencia(e.target.checked)}
+                    className="h-4 w-4"
+                  />
+                  <Label htmlFor="es-transferencia">Es Transferencia</Label>
+                </div>
+                {esTransferencia && (
+                  <div className="flex gap-2">
+                    <Input
+                      type="text"
+                      placeholder="Código de transacción"
+                      value={codigoTransaccion}
+                      onChange={(e) => setCodigoTransaccion(e.target.value)}
+                    />
+                    <Input
+                      type="text"
+                      placeholder="Número de teléfono"
+                      value={numeroTelefono}
+                      onChange={(e) => setNumeroTelefono(e.target.value)}
+                    />
+                  </div>
+
+                )}
+
                 <DialogFooter>
                   <DialogClose asChild>
                     <Button variant="outline">Cancelar</Button>
@@ -741,7 +897,7 @@ export default function Diezmos() {
             </DialogContent>
           </Dialog>
         </div>
-        <div className="w-full overflow-x-auto">
+        <div className="w-full h-full pb-20 flex-1 overflow-x-auto overflow-y-auto">
           <Table className="table-auto w-full">
             <TableCaption>Lista de diezmos.</TableCaption>
             <TableHeader>
@@ -751,8 +907,8 @@ export default function Diezmos() {
                 <TableHead>Moneda</TableHead>
                 <TableHead>Fecha</TableHead>
                 <TableHead>Usuario</TableHead>
-                <TableHead>Código Trans.</TableHead>
-                <TableHead>Número Teléfono</TableHead>
+                <TableHead>Código de Transacción</TableHead>
+                <TableHead>Número de Teléfono</TableHead>
                 <TableHead className="w-20 text-right"></TableHead>
               </TableRow>
             </TableHeader>
@@ -975,6 +1131,33 @@ export default function Diezmos() {
                                     </PopoverContent>
                                   </Popover>
                                 </div>
+                                <div className="flex items-center gap-2">
+                                  <input
+                                    type="checkbox"
+                                    id="es-transferencia-edit"
+                                    checked={esTransferencia}
+                                    onChange={(e) => setEsTransferencia(e.target.checked)}
+                                    className="h-4 w-4"
+                                  />
+                                  <Label htmlFor="es-transferencia-edit">Es Transferencia</Label>
+                                </div>
+                                {esTransferencia && (
+                                  <div className="flex gap-2">
+                                    <Input
+                                      type="text"
+                                      placeholder="Código de transacción"
+                                      value={codigoTransaccion}
+                                      onChange={(e) => setCodigoTransaccion(e.target.value)}
+                                    />
+                                    <Input
+                                      type="text"
+                                      placeholder="Número de teléfono"
+                                      value={numeroTelefono}
+                                      onChange={(e) => setNumeroTelefono(e.target.value)}
+                                    />
+                                  </div>
+
+                                )}
                                 <DialogFooter>
                                   <DialogClose asChild>
                                     <Button variant="outline">Cancelar</Button>
@@ -998,33 +1181,33 @@ export default function Diezmos() {
             </TableBody>
           </Table>
         </div>
-        <div className="flex justify-center items-center gap-2 mt-2">
-          <Button
-            variant="outline"
-            onClick={() => setPaginaActual((p) => Math.max(1, p - 1))}
-            onMouseDown={() => startHoldScroll('prev')}
-            onMouseUp={stopHoldScroll}
-            onMouseLeave={stopHoldScroll}
-            onTouchStart={() => startHoldScroll('prev')}
-            onTouchEnd={stopHoldScroll}
-            disabled={paginaActual === 1}
-          >
-            Anterior
-          </Button>
-          <span>Página {paginaActual} de {totalPaginas}</span>
-          <Button
-            variant="outline"
-            onClick={() => setPaginaActual((p) => Math.min(totalPaginas, p + 1))}
-            onMouseDown={() => startHoldScroll('next')}
-            onMouseUp={stopHoldScroll}
-            onMouseLeave={stopHoldScroll}
-            onTouchStart={() => startHoldScroll('next')}
-            onTouchEnd={stopHoldScroll}
-            disabled={paginaActual === totalPaginas || totalPaginas === 0}
-          >
-            Siguiente
-          </Button>
-        </div>
+      </div>
+      <div className="flex justify-center items-center gap-2 mt-2 py-4 bg-background sticky bottom-0 z-10">
+        <Button
+          variant="outline"
+          onClick={() => setPaginaActual((p) => Math.max(1, p - 1))}
+          onMouseDown={() => startHoldScroll('prev')}
+          onMouseUp={stopHoldScroll}
+          onMouseLeave={stopHoldScroll}
+          onTouchStart={() => startHoldScroll('prev')}
+          onTouchEnd={stopHoldScroll}
+          disabled={paginaActual === 1}
+        >
+          Anterior
+        </Button>
+        <span>Página {paginaActual} de {totalPaginas}</span>
+        <Button
+          variant="outline"
+          onClick={() => setPaginaActual((p) => Math.min(totalPaginas, p + 1))}
+          onMouseDown={() => startHoldScroll('next')}
+          onMouseUp={stopHoldScroll}
+          onMouseLeave={stopHoldScroll}
+          onTouchStart={() => startHoldScroll('next')}
+          onTouchEnd={stopHoldScroll}
+          disabled={paginaActual === totalPaginas || totalPaginas === 0}
+        >
+          Siguiente
+        </Button>
       </div>
     </div>
   );

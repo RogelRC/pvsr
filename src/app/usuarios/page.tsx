@@ -260,6 +260,23 @@ export default function Usuarios() {
   const [filterUsuarioTelefono, setFilterUsuarioTelefono] = useState("");
   const USUARIOS_POR_PAGINA = 50;
 
+  // Fix: Define handleOpenNuevoUsuario to reset form and clear editUsuario
+  const handleOpenNuevoUsuario = () => {
+    setEditUsuario(null);
+    setNombre("");
+    setApellidos("");
+    setSexo("");
+    setTipo("");
+    setFechaNacimiento("");
+    setTerritorio("");
+    setDireccion("");
+    setEstadoCivil("");
+    setCarnetIdentidad("");
+    setTelefonoFijo("");
+    setTelefonoCelular("");
+    setNotas("");
+  };
+
   useEffect(() => {
     fetchUsuarios();
     fetchTerritorios();
@@ -274,7 +291,7 @@ export default function Usuarios() {
     try {
       const data = await invoke<Usuario[]>("obtener_usuarios");
       console.log(data);
-      setUsuarios(data);
+      setUsuarios(data.reverse());
     } catch (error) {
       console.error("Error al obtener usuarios:", error);
       toast.error("Error al cargar los usuarios");
@@ -413,7 +430,7 @@ export default function Usuarios() {
     setTelefonoFijo("");
     setTelefonoCelular("");
     setNotas("");
-    resetUsuarioFilters();
+    // No llamar a resetUsuarioFilters aquí
   };
 
   const resetUsuarioFilters = () => {
@@ -510,8 +527,8 @@ export default function Usuarios() {
   );
 
   return (
-    <div className="h-full w-full flex-col px-40 py-2 gap-2 overflow-hidden">
-      <div className="flex flex-col h-full w-full gap-2">
+    <div className="h-full w-full flex flex-col px-40 py-2 gap-2 overflow-hidden">
+      <div className="flex flex-col h-full w-full gap-2 flex-1">
         <div className="flex w-full h-fit gap-2">
           <div className="flex gap-2 flex-1">
             <Popover>
@@ -614,7 +631,7 @@ export default function Usuarios() {
           </div>
           <Dialog>
             <DialogTrigger asChild>
-              <Button variant="outline">
+              <Button variant="outline" onClick={handleOpenNuevoUsuario}>
                 <Plus />
               </Button>
             </DialogTrigger>
@@ -654,7 +671,7 @@ export default function Usuarios() {
             </DialogContent>
           </Dialog>
         </div>
-        <div className="w-full overflow-x-auto">
+        <div className="w-full flex-1 overflow-x-auto overflow-y-auto pb-20">
           <Table className="table-auto w-full">
             <TableCaption>Lista de usuarios.</TableCaption>
             <TableHeader>
@@ -669,7 +686,7 @@ export default function Usuarios() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {usuariosPagina.map((usuario) => (
+                {usuariosPagina.map((usuario) => (
                 <TableRow key={usuario.id}>
                   <TableCell className="font-medium">{usuario.id}</TableCell>
                   <TableCell className="whitespace-normal break-words">{usuario.nombre}</TableCell>
@@ -744,33 +761,33 @@ export default function Usuarios() {
             </TableBody>
           </Table>
         </div>
-        <div className="flex justify-center items-center gap-2 mt-2">
-          <Button
-            variant="outline"
-            onClick={() => setPaginaActual((p) => Math.max(1, p - 1))}
-            onMouseDown={() => startHoldScroll('prev')}
-            onMouseUp={stopHoldScroll}
-            onMouseLeave={stopHoldScroll}
-            onTouchStart={() => startHoldScroll('prev')}
-            onTouchEnd={stopHoldScroll}
-            disabled={paginaActual === 1}
-          >
-            Anterior
-          </Button>
-          <span>Página {paginaActual} de {totalPaginas}</span>
-          <Button
-            variant="outline"
-            onClick={() => setPaginaActual((p) => Math.min(totalPaginas, p + 1))}
-            onMouseDown={() => startHoldScroll('next')}
-            onMouseUp={stopHoldScroll}
-            onMouseLeave={stopHoldScroll}
-            onTouchStart={() => startHoldScroll('next')}
-            onTouchEnd={stopHoldScroll}
-            disabled={paginaActual === totalPaginas || totalPaginas === 0}
-          >
-            Siguiente
-          </Button>
-        </div>
+      </div>
+      <div className="flex justify-center items-center gap-2 mt-2 py-4 bg-background sticky bottom-0 z-10">
+        <Button
+          variant="outline"
+          onClick={() => setPaginaActual((p) => Math.max(1, p - 1))}
+          onMouseDown={() => startHoldScroll('prev')}
+          onMouseUp={stopHoldScroll}
+          onMouseLeave={stopHoldScroll}
+          onTouchStart={() => startHoldScroll('prev')}
+          onTouchEnd={stopHoldScroll}
+          disabled={paginaActual === 1}
+        >
+          Anterior
+        </Button>
+        <span>Página {paginaActual} de {totalPaginas}</span>
+        <Button
+          variant="outline"
+          onClick={() => setPaginaActual((p) => Math.min(totalPaginas, p + 1))}
+          onMouseDown={() => startHoldScroll('next')}
+          onMouseUp={stopHoldScroll}
+          onMouseLeave={stopHoldScroll}
+          onTouchStart={() => startHoldScroll('next')}
+          onTouchEnd={stopHoldScroll}
+          disabled={paginaActual === totalPaginas || totalPaginas === 0}
+        >
+          Siguiente
+        </Button>
       </div>
     </div>
   );

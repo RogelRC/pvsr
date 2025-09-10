@@ -7,6 +7,8 @@ import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Bar } from "react-chartjs-2";
+import { Label } from "@/components/ui/label";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import {
   Chart as ChartJS,
   CategoryScale,
@@ -36,12 +38,12 @@ export default function Estadisticas() {
   const [totalPorTerritorio, setTotalPorTerritorio] = useState<TotalPorTerritorio[]>([]);
   const [fechaInicio, setFechaInicio] = useState("2025-01-01");
   const [fechaFin, setFechaFin] = useState("2025-12-31");
+  const [filtroTransferencia, setFiltroTransferencia] = useState("todos"); // "todos", "transferencias", "noTransferencias"
 
   useEffect(() => {
     if (!validateDates()) return;
-    fetchTotalPorMes();
-    fetchTotalPorTerritorio();
-  }, [fechaInicio, fechaFin]);
+    fetchEstadisticas();
+  }, [fechaInicio, fechaFin, filtroTransferencia]);
 
   const validateDates = () => {
     if (!fechaInicio || !fechaFin) {
@@ -55,30 +57,32 @@ export default function Estadisticas() {
     return true;
   };
 
-  const fetchTotalPorMes = async () => {
-    try {
-      const data = await invoke<TotalPorMes[]>("diezmo_total_por_mes", {
-        fechaInicio,
-        fechaFin,
-      });
-      setTotalPorMes(data);
-    } catch (error) {
-      console.error("Error al obtener total por mes:", error);
-      toast.error("Error al cargar estadísticas por mes");
+  const fetchEstadisticas = async () => {
+    let filtro: boolean | null = null;
+    if (filtroTransferencia === "transferencias") {
+      filtro = true;
+    } else if (filtroTransferencia === "noTransferencias") {
+      filtro = false;
     }
-  };
 
-  const fetchTotalPorTerritorio = async () => {
     try {
-      const data = await invoke<TotalPorTerritorio[]>("diezmo_total_por_territorio", {
-        fechaInicio,
-        fechaFin,
-      });
-      setTotalPorTerritorio(data);
-      console.log(data);
+      const [dataMes, dataTerritorio] = await Promise.all([
+        invoke<TotalPorMes[]>("diezmo_total_por_mes", {
+          fechaInicio,
+          fechaFin,
+          filtroTransferencia: filtro,
+        }),
+        invoke<TotalPorTerritorio[]>("diezmo_total_por_territorio", {
+          fechaInicio,
+          fechaFin,
+          filtroTransferencia: filtro,
+        }),
+      ]);
+      setTotalPorMes(dataMes);
+      setTotalPorTerritorio(dataTerritorio);
     } catch (error) {
-      console.error("Error al obtener total por territorio:", error);
-      toast.error("Error al cargar estadísticas por territorio");
+      console.error("Error al obtener estadísticas:", error);
+      toast.error("Error al cargar las estadísticas");
     }
   };
 
@@ -153,19 +157,43 @@ export default function Estadisticas() {
   return (
     <div className="h-full w-full flex-col px-40 py-2 gap-2 overflow-hidden">
       <div className="flex flex-col gap-4">
-        <div className="flex gap-2">
-          <Input
-            type="date"
-            value={fechaInicio}
-            onChange={(e) => setFechaInicio(e.target.value)}
-            placeholder="Fecha de inicio"
-          />
-          <Input
-            type="date"
-            value={fechaFin}
-            onChange={(e) => setFechaFin(e.target.value)}
-            placeholder="Fecha de fin"
-          />
+        <div className="flex items-center gap-4 flex-wrap">
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="fecha-inicio">Fecha de Inicio</Label>
+            <Input
+              id="fecha-inicio"
+              type="date"
+              value={fechaInicio}
+              onChange={(e) => setFechaInicio(e.target.value)}
+              placeholder="Fecha de inicio"
+            />
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="fecha-fin">Fecha de Fin</Label>
+            <Input
+              id="fecha-fin"
+              type="date"
+              value={fechaFin}
+              onChange={(e) => setFechaFin(e.target.value)}
+              placeholder="Fecha de fin"
+            />
+          </div>
+          <div className="flex flex-col gap-2">
+            <Label>Tipo de Diezmo</Label>
+            <ToggleGroup
+              className={"w-120"}
+              type="single"
+              value={filtroTransferencia}
+              onValueChange={(value) => {
+                if (value) setFiltroTransferencia(value);
+              }}
+              aria-label="Filtrar por tipo de diezmo"
+            >
+              <ToggleGroupItem value="todos" aria-label="Ver todos">Todos</ToggleGroupItem>
+              <ToggleGroupItem value="transferencias" aria-label="Solo transferencias">Transferencias</ToggleGroupItem>
+              <ToggleGroupItem value="noTransferencias" aria-label="Solo no transferencias">No Transferencias</ToggleGroupItem>
+            </ToggleGroup>
+          </div>
         </div>
         <Tabs defaultValue="por-mes" className="w-full">
           <TabsList className="grid w-full grid-cols-2">

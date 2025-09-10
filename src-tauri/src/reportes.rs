@@ -4,6 +4,7 @@ use tauri::{AppHandle, Manager};
 use std::fs;
 use chrono::Utc;
 use rust_xlsxwriter::{Workbook, Format};
+use std::path::PathBuf;
 
 
 #[derive(Serialize, Deserialize)]
@@ -20,7 +21,7 @@ pub struct TerritorioReporte {
     pub codigo: i32,
     pub nombre: String,
     pub lider: String,
-    pub total: i32,
+    pub total: f64, // <-- Cambia a f64
 }
 
 #[derive(Serialize, Deserialize)]
@@ -31,7 +32,7 @@ pub struct PersonaReporte {
     pub territorio_codigo: i32,
     pub territorio_nombre: String,
     pub lider_territorio: String,
-    pub total: i32,
+    pub total: f64, // <-- Cambia a f64
 }
 
 fn get_connection(app: &AppHandle) -> Result<Connection> {
@@ -41,6 +42,15 @@ fn get_connection(app: &AppHandle) -> Result<Connection> {
         .expect("No se pudo obtener app_data_dir");
     let db_path = app_dir.join("pvsr.db");
     Connection::open(db_path)
+}
+
+fn get_reportes_dir() -> PathBuf {
+    let desktop = dirs::desktop_dir().expect("No se pudo obtener el escritorio");
+    let reportes_dir = desktop.join("pvsr_reportes");
+    if !reportes_dir.exists() {
+        std::fs::create_dir_all(&reportes_dir).expect("No se pudo crear la carpeta de reportes en el escritorio");
+    }
+    reportes_dir
 }
 
 #[tauri::command]
@@ -109,7 +119,7 @@ fn obtener_datos_territorios(
                 codigo: row.get(0)?,
                 nombre: row.get(1)?,
                 lider: row.get(2)?,
-                total: row.get(3)?,
+                total: row.get(3)?, // <-- f64
             })
         })
         .map_err(|e| e.to_string())?
@@ -130,14 +140,14 @@ fn obtener_datos_territorios(
     ";
     
     let mut stmt_sin_territorio = conn.prepare(query_sin_territorio).map_err(|e| e.to_string())?;
-    let total_sin_territorio: i32 = stmt_sin_territorio
+    let total_sin_territorio: f64 = stmt_sin_territorio
         .query_row(params![moneda, fecha_inicio, fecha_fin, mostrar_codigo], |row| row.get(0))
-        .unwrap_or(0);
+        .unwrap_or(0.0);
     
     // Solo agregar la sección si hay usuarios sin territorio con diezmos
-    if total_sin_territorio > 0 {
+    if total_sin_territorio > 0.0 {
         territorios.push(TerritorioReporte {
-            codigo: 0, // Código especial para usuarios sin territorio
+            codigo: 0,
             nombre: "Usuarios sin Territorio".to_string(),
             lider: "No asignado".to_string(),
             total: total_sin_territorio,
@@ -190,7 +200,7 @@ fn obtener_datos_personas(
                 territorio_codigo: row.get(3)?,
                 territorio_nombre: row.get(4)?,
                 lider_territorio: row.get(5)?,
-                total: row.get(6)?,
+                total: row.get(6)?, // <-- f64
             })
         })
         .map_err(|e| e.to_string())?
@@ -201,14 +211,11 @@ fn obtener_datos_personas(
 }
 
 fn generar_excel_territorios(
-    app: &AppHandle,
+    _app: &AppHandle,
     datos: &[TerritorioReporte],
     request: &ReporteRequest,
 ) -> Result<String, String> {
-    let app_dir = app
-        .path()
-        .app_data_dir()
-        .expect("No se pudo obtener app_data_dir");
+    let app_dir = get_reportes_dir();
     
     let tipo_transaccion = if request.mostrar_codigo_transaccion { "transferencia" } else { "efectivo" };
     let timestamp = Utc::now().format("%Y%m%d_%H%M%S");
@@ -235,7 +242,12 @@ fn generar_excel_territorios(
         .map_err(|e| format!("Error al escribir encabezado: {}", e))?;
     worksheet.write_string_with_format(0, 2, "Líder", &header_format)
         .map_err(|e| format!("Error al escribir encabezado: {}", e))?;
-    worksheet.write_string_with_format(0, 3, &format!("Total ({})", request.moneda), &header_format)
+    worksheet.write_string_with_format(
+        0,
+        3,
+        &format!("Total ({}) [{}]", request.moneda, tipo_transaccion),
+        &header_format,
+    )
         .map_err(|e| format!("Error al escribir encabezado: {}", e))?;
     
     // Escribir datos
@@ -247,7 +259,7 @@ fn generar_excel_territorios(
             .map_err(|e| format!("Error al escribir nombre: {}", e))?;
         worksheet.write_string(row, 2, &territorio.lider)
             .map_err(|e| format!("Error al escribir líder: {}", e))?;
-        worksheet.write_number_with_format(row, 3, territorio.total as f64, &number_format)
+        worksheet.write_number_with_format(row, 3, territorio.total, &number_format) // <-- f64
             .map_err(|e| format!("Error al escribir total: {}", e))?;
     }
     
@@ -269,14 +281,11 @@ fn generar_excel_territorios(
 }
 
 fn generar_pdf_territorios(
-    app: &AppHandle,
+    _app: &AppHandle,
     datos: &[TerritorioReporte],
     request: &ReporteRequest,
 ) -> Result<String, String> {
-    let app_dir = app
-        .path()
-        .app_data_dir()
-        .expect("No se pudo obtener app_data_dir");
+    let app_dir = get_reportes_dir();
     
     let tipo_transaccion = if request.mostrar_codigo_transaccion { "transferencia" } else { "efectivo" };
     let timestamp = Utc::now().format("%Y%m%d_%H%M%S");
@@ -284,7 +293,7 @@ fn generar_pdf_territorios(
     let filepath = app_dir.join(&filename);
     
     // Generar HTML que se puede convertir a PDF
-    let html_content = generar_html_reporte_territorios(datos, request);
+    let html_content = generar_html_reporte_territorios(datos, request, tipo_transaccion);
     
     fs::write(&filepath, html_content)
         .map_err(|e| format!("Error al escribir archivo HTML: {}", e))?;
@@ -292,8 +301,8 @@ fn generar_pdf_territorios(
     Ok(filename)
 }
 
-fn generar_html_reporte_territorios(datos: &[TerritorioReporte], request: &ReporteRequest) -> String {
-    let total_general: i32 = datos.iter().map(|t| t.total).sum();
+fn generar_html_reporte_territorios(datos: &[TerritorioReporte], request: &ReporteRequest, tipo_transaccion: &str) -> String {
+    let total_general: f64 = datos.iter().map(|t| t.total).sum(); // <-- f64
     
     let mut html = String::new();
     html.push_str("<!DOCTYPE html>\n");
@@ -312,9 +321,10 @@ fn generar_html_reporte_territorios(datos: &[TerritorioReporte], request: &Repor
     html.push_str("</head>\n<body>\n");
     
     html.push_str("<div class='header'>\n");
-    html.push_str(&format!("<h1>Reporte de Diezmos por Territorio</h1>\n"));
+    html.push_str(&format!("<h1>Reporte de Diezmos por Territorio [{}]</h1>\n", tipo_transaccion));
     html.push_str(&format!("<p><strong>Moneda:</strong> {}</p>\n", request.moneda));
     html.push_str(&format!("<p><strong>Período:</strong> {} - {}</p>\n", request.fecha_inicio, request.fecha_fin));
+    html.push_str(&format!("<p><strong>Tipo de diezmo:</strong> {}</p>\n", tipo_transaccion));
     html.push_str(&format!("<p><strong>Fecha de generación:</strong> {}</p>\n", Utc::now().format("%d/%m/%Y %H:%M:%S")));
     html.push_str("</div>\n");
     
@@ -323,7 +333,7 @@ fn generar_html_reporte_territorios(datos: &[TerritorioReporte], request: &Repor
     html.push_str("<th>Código</th>\n");
     html.push_str("<th>Territorio</th>\n");
     html.push_str("<th>Líder</th>\n");
-    html.push_str(&format!("<th>Total ({})</th>\n", request.moneda));
+    html.push_str(&format!("<th>Total ({}) [{}]</th>\n", request.moneda, tipo_transaccion));
     html.push_str("</tr>\n</thead>\n<tbody>\n");
     
     for territorio in datos {
@@ -331,13 +341,13 @@ fn generar_html_reporte_territorios(datos: &[TerritorioReporte], request: &Repor
         html.push_str(&format!("<td>{}</td>\n", territorio.codigo));
         html.push_str(&format!("<td>{}</td>\n", territorio.nombre));
         html.push_str(&format!("<td>{}</td>\n", territorio.lider));
-        html.push_str(&format!("<td>{}</td>\n", territorio.total));
+        html.push_str(&format!("<td>{:.2}</td>\n", territorio.total)); // <-- mostrar como real
         html.push_str("</tr>\n");
     }
     
     html.push_str("<tr class='total'>\n");
     html.push_str("<td colspan='3'><strong>TOTAL GENERAL</strong></td>\n");
-    html.push_str(&format!("<td><strong>{}</strong></td>\n", total_general));
+    html.push_str(&format!("<td><strong>{:.2}</strong></td>\n", total_general)); // <-- mostrar como real
     html.push_str("</tr>\n");
     
     html.push_str("</tbody>\n</table>\n");
@@ -347,19 +357,18 @@ fn generar_html_reporte_territorios(datos: &[TerritorioReporte], request: &Repor
 }
 
 fn generar_excel_personas(
-    app: &AppHandle,
+    _app: &AppHandle,
     datos: &[PersonaReporte],
     request: &ReporteRequest,
 ) -> Result<String, String> {
-    let app_dir = app
-        .path()
-        .app_data_dir()
-        .expect("No se pudo obtener app_data_dir");
+    let app_dir = get_reportes_dir();
     
     let tipo_transaccion = if request.mostrar_codigo_transaccion { "transferencia" } else { "efectivo" };
     let timestamp = Utc::now().format("%Y%m%d_%H%M%S");
     let filename = format!("reporte_personas_{}_{}_{}.xlsx", request.moneda, tipo_transaccion, timestamp);
     let filepath = app_dir.join(&filename);
+
+    println!("Tipo de transferencia: {}", tipo_transaccion);
     
     // Crear un nuevo workbook
     let mut workbook = Workbook::new();
@@ -385,7 +394,12 @@ fn generar_excel_personas(
         .map_err(|e| format!("Error al escribir encabezado: {}", e))?;
     worksheet.write_string_with_format(0, 4, "Líder", &header_format)
         .map_err(|e| format!("Error al escribir encabezado: {}", e))?;
-    worksheet.write_string_with_format(0, 5, &format!("Total ({})", request.moneda), &header_format)
+    worksheet.write_string_with_format(
+        0,
+        5,
+        &format!("Total ({}) [{}]", request.moneda, tipo_transaccion),
+        &header_format,
+    )
         .map_err(|e| format!("Error al escribir encabezado: {}", e))?;
     
     // Escribir datos
@@ -401,7 +415,7 @@ fn generar_excel_personas(
             .map_err(|e| format!("Error al escribir territorio: {}", e))?;
         worksheet.write_string(row, 4, &persona.lider_territorio)
             .map_err(|e| format!("Error al escribir líder: {}", e))?;
-        worksheet.write_number_with_format(row, 5, persona.total as f64, &number_format)
+        worksheet.write_number_with_format(row, 5, persona.total, &number_format) // <-- f64
             .map_err(|e| format!("Error al escribir total: {}", e))?;
     }
     
@@ -427,22 +441,18 @@ fn generar_excel_personas(
 }
 
 fn generar_pdf_personas(
-    app: &AppHandle,
+    _app: &AppHandle,
     datos: &[PersonaReporte],
     request: &ReporteRequest,
 ) -> Result<String, String> {
-    let app_dir = app
-        .path()
-        .app_data_dir()
-        .expect("No se pudo obtener app_data_dir");
-
-    let tipo_transaccion = if request.mostrar_codigo_transaccion { "transferencia" } else { "efectivo" };
+    let app_dir = get_reportes_dir();
     let timestamp = Utc::now().format("%Y%m%d_%H%M%S");
+    let tipo_transaccion = if request.mostrar_codigo_transaccion { "transferencia" } else { "efectivo" };
     let filename = format!("reporte_personas_{}_{}_{}.html", request.moneda, tipo_transaccion, timestamp);
     let filepath = app_dir.join(&filename);
 
     // Generar HTML que se puede convertir a PDF
-    let html_content = generar_html_reporte_personas(datos, request);
+    let html_content = generar_html_reporte_personas(datos, request, tipo_transaccion);
     
     fs::write(&filepath, html_content)
         .map_err(|e| format!("Error al escribir archivo HTML: {}", e))?;
@@ -450,14 +460,14 @@ fn generar_pdf_personas(
     Ok(filename)
 }
 
-fn generar_html_reporte_personas(datos: &[PersonaReporte], request: &ReporteRequest) -> String {
-    let total_general: i32 = datos.iter().map(|p| p.total).sum();
+fn generar_html_reporte_personas(datos: &[PersonaReporte], request: &ReporteRequest, tipo_transaccion: &str) -> String {
+    let total_general: f64 = datos.iter().map(|p| p.total).sum(); // <-- f64
     
     // Agrupar por territorio para mostrar totales por territorio
-    let mut totales_por_territorio: std::collections::HashMap<String, i32> = std::collections::HashMap::new();
+    let mut totales_por_territorio: std::collections::HashMap<String, f64> = std::collections::HashMap::new(); // <-- f64
     for persona in datos {
         let territorio_key = format!("{} ({})", persona.territorio_nombre, persona.lider_territorio);
-        *totales_por_territorio.entry(territorio_key).or_insert(0) += persona.total;
+        *totales_por_territorio.entry(territorio_key).or_insert(0.0) += persona.total;
     }
     
     let mut html = String::new();
@@ -478,9 +488,10 @@ fn generar_html_reporte_personas(datos: &[PersonaReporte], request: &ReporteRequ
     html.push_str("</head>\n<body>\n");
     
     html.push_str("<div class='header'>\n");
-    html.push_str(&format!("<h1>Reporte de Diezmos por Persona</h1>\n"));
+    html.push_str(&format!("<h1>Reporte de Diezmos por Persona [{}]</h1>\n", tipo_transaccion));
     html.push_str(&format!("<p><strong>Moneda:</strong> {}</p>\n", request.moneda));
     html.push_str(&format!("<p><strong>Período:</strong> {} - {}</p>\n", request.fecha_inicio, request.fecha_fin));
+    html.push_str(&format!("<p><strong>Tipo de diezmo:</strong> {}</p>\n", tipo_transaccion));
     html.push_str(&format!("<p><strong>Fecha de generación:</strong> {}</p>\n", Utc::now().format("%d/%m/%Y %H:%M:%S")));
     html.push_str("</div>\n");
     
@@ -491,7 +502,7 @@ fn generar_html_reporte_personas(datos: &[PersonaReporte], request: &ReporteRequ
     html.push_str("<th>Apellidos</th>\n");
     html.push_str("<th>Territorio</th>\n");
     html.push_str("<th>Líder</th>\n");
-    html.push_str(&format!("<th>Total ({})</th>\n", request.moneda));
+    html.push_str(&format!("<th>Total ({}) [{}]</th>\n", request.moneda, tipo_transaccion));
     html.push_str("</tr>\n</thead>\n<tbody>\n");
     
     let mut territorio_actual = String::new();
@@ -503,7 +514,7 @@ fn generar_html_reporte_personas(datos: &[PersonaReporte], request: &ReporteRequ
             if let Some(total_territorio) = totales_por_territorio.get(&territorio_actual) {
                 html.push_str("<tr class='territorio-total'>\n");
                 html.push_str(&format!("<td colspan='5'><strong>TOTAL TERRITORIO: {}</strong></td>\n", territorio_actual));
-                html.push_str(&format!("<td><strong>{}</strong></td>\n", total_territorio));
+                html.push_str(&format!("<td><strong>{:.2}</strong></td>\n", total_territorio)); // <-- mostrar como real
                 html.push_str("</tr>\n");
             }
         }
@@ -514,7 +525,7 @@ fn generar_html_reporte_personas(datos: &[PersonaReporte], request: &ReporteRequ
         html.push_str(&format!("<td>{}</td>\n", persona.apellidos));
         html.push_str(&format!("<td>{}</td>\n", persona.territorio_nombre));
         html.push_str(&format!("<td>{}</td>\n", persona.lider_territorio));
-        html.push_str(&format!("<td>{}</td>\n", persona.total));
+        html.push_str(&format!("<td>{:.2}</td>\n", persona.total)); // <-- mostrar como real
         html.push_str("</tr>\n");
         
         territorio_actual = territorio_key;
@@ -525,14 +536,14 @@ fn generar_html_reporte_personas(datos: &[PersonaReporte], request: &ReporteRequ
         if let Some(total_territorio) = totales_por_territorio.get(&territorio_actual) {
             html.push_str("<tr class='territorio-total'>\n");
             html.push_str(&format!("<td colspan='5'><strong>TOTAL TERRITORIO: {}</strong></td>\n", territorio_actual));
-            html.push_str(&format!("<td><strong>{}</strong></td>\n", total_territorio));
+            html.push_str(&format!("<td><strong>{:.2}</strong></td>\n", total_territorio)); // <-- mostrar como real
             html.push_str("</tr>\n");
         }
     }
     
     html.push_str("<tr class='total'>\n");
     html.push_str("<td colspan='5'><strong>TOTAL GENERAL</strong></td>\n");
-    html.push_str(&format!("<td><strong>{}</strong></td>\n", total_general));
+    html.push_str(&format!("<td><strong>{:.2}</strong></td>\n", total_general)); // <-- mostrar como real
     html.push_str("</tr>\n");
     
     html.push_str("</tbody>\n</table>\n");
@@ -542,11 +553,8 @@ fn generar_html_reporte_personas(datos: &[PersonaReporte], request: &ReporteRequ
 }
 
 #[tauri::command]
-pub fn abrir_archivo_reporte(app: AppHandle, filename: String) -> Result<(), String> {
-    let app_dir = app
-        .path()
-        .app_data_dir()
-        .expect("No se pudo obtener app_data_dir");
+pub fn abrir_archivo_reporte(_app: AppHandle, filename: String) -> Result<(), String> {
+    let app_dir = get_reportes_dir();
     let filepath = app_dir.join(&filename);
     
     if !filepath.exists() {

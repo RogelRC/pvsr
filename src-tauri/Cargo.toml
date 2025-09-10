@@ -1,8 +1,8 @@
 [package]
-name = "app"
-version = "0.1.4"
+name = "Sistema_de_Diezmos_PVSR"
+version = "0.2.4"
 description = "A Tauri App"
-authors = ["you"]
+authors = ["Rogel Ramirez Cabreja"]
 license = ""
 repository = ""
 edition = "2021"
@@ -27,4 +27,5 @@ rusqlite = { version = "0.31", features = ["bundled"] } # incluye el motor SQLit
 rand = "0.8"
 rust_xlsxwriter = "0.45"
 chrono = { version = "0.4", features = ["serde"] }
+dirs = "6.0.0"
 

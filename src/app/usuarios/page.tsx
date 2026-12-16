@@ -49,17 +49,17 @@ import { ListFilter } from "lucide-react";
 interface Usuario {
   id: number;
   nombre: string;
-  apellidos: string;
-  sexo: string;
+  apellidos: string | null;
+  sexo: string | null;
   tipo: string;
-  fecha_nacimiento: string;
-  territorio: number;
-  direccion: string;
-  estado_civil: string;
-  carnet_identidad: string;
-  telefono_fijo: string;
-  telefono_celular: string;
-  notas: string;
+  fecha_nacimiento: string | null;
+  territorio: number | null;
+  direccion: string | null;
+  estado_civil: string | null;
+  carnet_identidad: string | null;
+  telefono_fijo: string | null;
+  telefono_celular: string | null;
+  notas: string | null;
 }
 
 interface Territorio {
@@ -383,17 +383,17 @@ export default function Usuarios() {
   const openEditDialog = (usuario: Usuario) => {
     setEditUsuario(usuario);
     setNombre(usuario.nombre);
-    setApellidos(usuario.apellidos);
-    setSexo(usuario.sexo);
+    setApellidos(usuario.apellidos ?? "");
+    setSexo(usuario.sexo ?? "");
     setTipo(usuario.tipo);
-    setFechaNacimiento(usuario.fecha_nacimiento);
-    setTerritorio(usuario.territorio.toString());
-    setDireccion(usuario.direccion);
-    setEstadoCivil(usuario.estado_civil);
-    setCarnetIdentidad(usuario.carnet_identidad);
-    setTelefonoFijo(usuario.telefono_fijo);
-    setTelefonoCelular(usuario.telefono_celular);
-    setNotas(usuario.notas);
+    setFechaNacimiento(usuario.fecha_nacimiento ?? "");
+    setTerritorio(usuario.territorio != null ? usuario.territorio.toString() : "");
+    setDireccion(usuario.direccion ?? "");
+    setEstadoCivil(usuario.estado_civil ?? "");
+    setCarnetIdentidad(usuario.carnet_identidad ?? "");
+    setTelefonoFijo(usuario.telefono_fijo ?? "");
+    setTelefonoCelular(usuario.telefono_celular ?? "");
+    setNotas(usuario.notas ?? "");
     // No resetear los filtros al editar para mantener la página actual
   };
 
@@ -495,27 +495,27 @@ export default function Usuarios() {
   const filteredUsuarios = usuarios.filter((u) => {
     const matchId = filterUsuarioId ? u.id.toString().includes(filterUsuarioId) : true;
     const matchNombre = filterUsuarioNombre ? u.nombre.toLowerCase().includes(filterUsuarioNombre.toLowerCase()) : true;
-    const matchApellidos = filterUsuarioApellidos ? u.apellidos.toLowerCase().includes(filterUsuarioApellidos.toLowerCase()) : true;
-    const matchSexo = filterUsuarioSexo ? u.sexo.toLowerCase().includes(filterUsuarioSexo.toLowerCase()) : true;
+    const matchApellidos = filterUsuarioApellidos ? (u.apellidos ?? "").toLowerCase().includes(filterUsuarioApellidos.toLowerCase()) : true;
+    const matchSexo = filterUsuarioSexo ? (u.sexo ?? "").toLowerCase().includes(filterUsuarioSexo.toLowerCase()) : true;
     const matchTipo = filterUsuarioTipo ? u.tipo.toLowerCase().includes(filterUsuarioTipo.toLowerCase()) : true;
     const matchTerritorio = filterUsuarioTerritorio ? 
-      u.territorio.toString().includes(filterUsuarioTerritorio) || 
-      territorios.find((t) => t.codigo === u.territorio)?.nombre.toLowerCase().includes(filterUsuarioTerritorio.toLowerCase()) ||
-      territorios.find((t) => t.codigo === u.territorio)?.lider.toLowerCase().includes(filterUsuarioTerritorio.toLowerCase()) : true;
-    const matchCarnet = filterUsuarioCarnet ? u.carnet_identidad.toLowerCase().includes(filterUsuarioCarnet.toLowerCase()) : true;
+      (u.territorio?.toString() ?? "").includes(filterUsuarioTerritorio) || 
+      (territorios.find((t) => t.codigo === u.territorio)?.nombre.toLowerCase().includes(filterUsuarioTerritorio.toLowerCase()) ?? false) ||
+      (territorios.find((t) => t.codigo === u.territorio)?.lider.toLowerCase().includes(filterUsuarioTerritorio.toLowerCase()) ?? false) : true;
+    const matchCarnet = filterUsuarioCarnet ? (u.carnet_identidad ?? "").toLowerCase().includes(filterUsuarioCarnet.toLowerCase()) : true;
     const matchTelefono = filterUsuarioTelefono ? 
-      u.telefono_fijo.toLowerCase().includes(filterUsuarioTelefono.toLowerCase()) ||
-      u.telefono_celular.toLowerCase().includes(filterUsuarioTelefono.toLowerCase()) : true;
+      (u.telefono_fijo ?? "").toLowerCase().includes(filterUsuarioTelefono.toLowerCase()) ||
+      (u.telefono_celular ?? "").toLowerCase().includes(filterUsuarioTelefono.toLowerCase()) : true;
     const matchSearch = searchTable ? [
       u.id.toString(),
       u.nombre,
-      u.apellidos,
-      u.sexo,
+      u.apellidos ?? "",
+      u.sexo ?? "",
       u.tipo,
-      u.carnet_identidad,
-      u.telefono_fijo,
-      u.telefono_celular,
-      territorios.find((t) => t.codigo === u.territorio)?.nombre || u.territorio.toString(),
+      u.carnet_identidad ?? "",
+      u.telefono_fijo ?? "",
+      u.telefono_celular ?? "",
+      territorios.find((t) => t.codigo === u.territorio)?.nombre || (u.territorio != null ? u.territorio.toString() : "Sin territorio"),
     ].some((field) => field.toLowerCase().includes(searchTable.toLowerCase())) : true;
     return matchId && matchNombre && matchApellidos && matchSexo && matchTipo && matchTerritorio && matchCarnet && matchTelefono && matchSearch;
   });

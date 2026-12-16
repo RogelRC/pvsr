@@ -44,6 +44,33 @@ fn get_connection(app: &AppHandle) -> Result<Connection> {
     Connection::open(db_path)
 }
 
+fn formatear_monto(valor: f64, decimales: usize) -> String {
+    let texto = format!("{:.*}", decimales, valor);
+    let (entero, decimal) = match texto.split_once('.') {
+        Some((e, d)) => (e, Some(d)),
+        None => (texto.as_str(), None),
+    };
+
+    let (signo, digitos) = match entero.strip_prefix('-') {
+        Some(resto) => ("-", resto),
+        None => ("", entero),
+    };
+
+    let mut agrupado = String::new();
+    let total = digitos.len();
+    for (i, ch) in digitos.chars().enumerate() {
+        if i > 0 && (total - i) % 3 == 0 {
+            agrupado.push('\'');
+        }
+        agrupado.push(ch);
+    }
+
+    match decimal {
+        Some(d) if !d.is_empty() => format!("{}{},{}", signo, agrupado, d),
+        _ => format!("{}{}", signo, agrupado),
+    }
+}
+
 fn get_reportes_dir() -> PathBuf {
     let desktop = dirs::desktop_dir().expect("No se pudo obtener el escritorio");
     let reportes_dir = desktop.join("pvsr_reportes");
@@ -232,19 +259,20 @@ fn generar_excel_territorios(
         .set_background_color(rust_xlsxwriter::Color::Gray)
         .set_align(rust_xlsxwriter::FormatAlign::Center);
     
-    let number_format = Format::new()
-        .set_num_format("#,##0");
+    let fecha_generacion = Utc::now().format("%d/%m/%Y %H:%M:%S").to_string();
     
     // Escribir encabezados
-    worksheet.write_string_with_format(0, 0, "Código", &header_format)
+    worksheet.write_string_with_format(0, 0, "Fecha", &header_format)
         .map_err(|e| format!("Error al escribir encabezado: {}", e))?;
-    worksheet.write_string_with_format(0, 1, "Territorio", &header_format)
+    worksheet.write_string_with_format(0, 1, "Código", &header_format)
         .map_err(|e| format!("Error al escribir encabezado: {}", e))?;
-    worksheet.write_string_with_format(0, 2, "Líder", &header_format)
+    worksheet.write_string_with_format(0, 2, "Territorio", &header_format)
+        .map_err(|e| format!("Error al escribir encabezado: {}", e))?;
+    worksheet.write_string_with_format(0, 3, "Líder", &header_format)
         .map_err(|e| format!("Error al escribir encabezado: {}", e))?;
     worksheet.write_string_with_format(
         0,
-        3,
+        4,
         &format!("Total ({}) [{}]", request.moneda, tipo_transaccion),
         &header_format,
     )
@@ -253,24 +281,28 @@ fn generar_excel_territorios(
     // Escribir datos
     for (i, territorio) in datos.iter().enumerate() {
         let row = (i + 1) as u32;
-        worksheet.write_number(row, 0, territorio.codigo as f64)
+        worksheet.write_string(row, 0, &fecha_generacion)
+            .map_err(|e| format!("Error al escribir fecha: {}", e))?;
+        worksheet.write_number(row, 1, territorio.codigo as f64)
             .map_err(|e| format!("Error al escribir código: {}", e))?;
-        worksheet.write_string(row, 1, &territorio.nombre)
+        worksheet.write_string(row, 2, &territorio.nombre)
             .map_err(|e| format!("Error al escribir nombre: {}", e))?;
-        worksheet.write_string(row, 2, &territorio.lider)
+        worksheet.write_string(row, 3, &territorio.lider)
             .map_err(|e| format!("Error al escribir líder: {}", e))?;
-        worksheet.write_number_with_format(row, 3, territorio.total, &number_format) // <-- f64
+        worksheet.write_string(row, 4, &formatear_monto(territorio.total, 0))
             .map_err(|e| format!("Error al escribir total: {}", e))?;
     }
     
     // Ajustar ancho de columnas
-    worksheet.set_column_width(0, 10.0)
+    worksheet.set_column_width(0, 20.0)
         .map_err(|e| format!("Error al ajustar columna: {}", e))?;
-    worksheet.set_column_width(1, 25.0)
+    worksheet.set_column_width(1, 10.0)
         .map_err(|e| format!("Error al ajustar columna: {}", e))?;
-    worksheet.set_column_width(2, 20.0)
+    worksheet.set_column_width(2, 25.0)
         .map_err(|e| format!("Error al ajustar columna: {}", e))?;
-    worksheet.set_column_width(3, 15.0)
+    worksheet.set_column_width(3, 20.0)
+        .map_err(|e| format!("Error al ajustar columna: {}", e))?;
+    worksheet.set_column_width(4, 15.0)
         .map_err(|e| format!("Error al ajustar columna: {}", e))?;
     
     // Guardar el archivo
@@ -303,6 +335,7 @@ fn generar_pdf_territorios(
 
 fn generar_html_reporte_territorios(datos: &[TerritorioReporte], request: &ReporteRequest, tipo_transaccion: &str) -> String {
     let total_general: f64 = datos.iter().map(|t| t.total).sum(); // <-- f64
+    let fecha_generacion = Utc::now().format("%d/%m/%Y %H:%M:%S").to_string();
     
     let mut html = String::new();
     html.push_str("<!DOCTYPE html>\n");
@@ -325,11 +358,11 @@ fn generar_html_reporte_territorios(datos: &[TerritorioReporte], request: &Repor
     html.push_str(&format!("<p><strong>Moneda:</strong> {}</p>\n", request.moneda));
     html.push_str(&format!("<p><strong>Período:</strong> {} - {}</p>\n", request.fecha_inicio, request.fecha_fin));
     html.push_str(&format!("<p><strong>Tipo de diezmo:</strong> {}</p>\n", tipo_transaccion));
-    html.push_str(&format!("<p><strong>Fecha de generación:</strong> {}</p>\n", Utc::now().format("%d/%m/%Y %H:%M:%S")));
     html.push_str("</div>\n");
     
     html.push_str("<table>\n");
     html.push_str("<thead>\n<tr>\n");
+    html.push_str("<th>Fecha</th>\n");
     html.push_str("<th>Código</th>\n");
     html.push_str("<th>Territorio</th>\n");
     html.push_str("<th>Líder</th>\n");
@@ -338,16 +371,18 @@ fn generar_html_reporte_territorios(datos: &[TerritorioReporte], request: &Repor
     
     for territorio in datos {
         html.push_str("<tr>\n");
+        html.push_str(&format!("<td>{}</td>\n", fecha_generacion));
         html.push_str(&format!("<td>{}</td>\n", territorio.codigo));
         html.push_str(&format!("<td>{}</td>\n", territorio.nombre));
         html.push_str(&format!("<td>{}</td>\n", territorio.lider));
-        html.push_str(&format!("<td>{:.2}</td>\n", territorio.total)); // <-- mostrar como real
+        html.push_str(&format!("<td>{}</td>\n", formatear_monto(territorio.total, 2)));
         html.push_str("</tr>\n");
     }
     
     html.push_str("<tr class='total'>\n");
+    html.push_str(&format!("<td>{}</td>\n", fecha_generacion));
     html.push_str("<td colspan='3'><strong>TOTAL GENERAL</strong></td>\n");
-    html.push_str(&format!("<td><strong>{:.2}</strong></td>\n", total_general)); // <-- mostrar como real
+    html.push_str(&format!("<td><strong>{}</strong></td>\n", formatear_monto(total_general, 2)));
     html.push_str("</tr>\n");
     
     html.push_str("</tbody>\n</table>\n");
@@ -380,23 +415,24 @@ fn generar_excel_personas(
         .set_background_color(rust_xlsxwriter::Color::Gray)
         .set_align(rust_xlsxwriter::FormatAlign::Center);
     
-    let number_format = Format::new()
-        .set_num_format("#,##0");
+    let fecha_generacion = Utc::now().format("%d/%m/%Y %H:%M:%S").to_string();
     
     // Escribir encabezados
-    worksheet.write_string_with_format(0, 0, "ID", &header_format)
+    worksheet.write_string_with_format(0, 0, "Fecha", &header_format)
         .map_err(|e| format!("Error al escribir encabezado: {}", e))?;
-    worksheet.write_string_with_format(0, 1, "Nombre", &header_format)
+    worksheet.write_string_with_format(0, 1, "ID", &header_format)
         .map_err(|e| format!("Error al escribir encabezado: {}", e))?;
-    worksheet.write_string_with_format(0, 2, "Apellidos", &header_format)
+    worksheet.write_string_with_format(0, 2, "Nombre", &header_format)
         .map_err(|e| format!("Error al escribir encabezado: {}", e))?;
-    worksheet.write_string_with_format(0, 3, "Territorio", &header_format)
+    worksheet.write_string_with_format(0, 3, "Apellidos", &header_format)
         .map_err(|e| format!("Error al escribir encabezado: {}", e))?;
-    worksheet.write_string_with_format(0, 4, "Líder", &header_format)
+    worksheet.write_string_with_format(0, 4, "Territorio", &header_format)
+        .map_err(|e| format!("Error al escribir encabezado: {}", e))?;
+    worksheet.write_string_with_format(0, 5, "Líder", &header_format)
         .map_err(|e| format!("Error al escribir encabezado: {}", e))?;
     worksheet.write_string_with_format(
         0,
-        5,
+        6,
         &format!("Total ({}) [{}]", request.moneda, tipo_transaccion),
         &header_format,
     )
@@ -405,32 +441,36 @@ fn generar_excel_personas(
     // Escribir datos
     for (i, persona) in datos.iter().enumerate() {
         let row = (i + 1) as u32;
-        worksheet.write_number(row, 0, persona.id as f64)
+        worksheet.write_string(row, 0, &fecha_generacion)
+            .map_err(|e| format!("Error al escribir fecha: {}", e))?;
+        worksheet.write_number(row, 1, persona.id as f64)
             .map_err(|e| format!("Error al escribir ID: {}", e))?;
-        worksheet.write_string(row, 1, &persona.nombre)
+        worksheet.write_string(row, 2, &persona.nombre)
             .map_err(|e| format!("Error al escribir nombre: {}", e))?;
-        worksheet.write_string(row, 2, &persona.apellidos)
+        worksheet.write_string(row, 3, &persona.apellidos)
             .map_err(|e| format!("Error al escribir apellidos: {}", e))?;
-        worksheet.write_string(row, 3, &persona.territorio_nombre)
+        worksheet.write_string(row, 4, &persona.territorio_nombre)
             .map_err(|e| format!("Error al escribir territorio: {}", e))?;
-        worksheet.write_string(row, 4, &persona.lider_territorio)
+        worksheet.write_string(row, 5, &persona.lider_territorio)
             .map_err(|e| format!("Error al escribir líder: {}", e))?;
-        worksheet.write_number_with_format(row, 5, persona.total, &number_format) // <-- f64
+        worksheet.write_string(row, 6, &formatear_monto(persona.total, 0))
             .map_err(|e| format!("Error al escribir total: {}", e))?;
     }
     
     // Ajustar ancho de columnas
-    worksheet.set_column_width(0, 8.0)
+    worksheet.set_column_width(0, 20.0)
         .map_err(|e| format!("Error al ajustar columna: {}", e))?;
-    worksheet.set_column_width(1, 20.0)
+    worksheet.set_column_width(1, 8.0)
         .map_err(|e| format!("Error al ajustar columna: {}", e))?;
     worksheet.set_column_width(2, 20.0)
         .map_err(|e| format!("Error al ajustar columna: {}", e))?;
-    worksheet.set_column_width(3, 25.0)
+    worksheet.set_column_width(3, 20.0)
         .map_err(|e| format!("Error al ajustar columna: {}", e))?;
-    worksheet.set_column_width(4, 20.0)
+    worksheet.set_column_width(4, 25.0)
         .map_err(|e| format!("Error al ajustar columna: {}", e))?;
-    worksheet.set_column_width(5, 15.0)
+    worksheet.set_column_width(5, 20.0)
+        .map_err(|e| format!("Error al ajustar columna: {}", e))?;
+    worksheet.set_column_width(6, 15.0)
         .map_err(|e| format!("Error al ajustar columna: {}", e))?;
     
     // Guardar el archivo
@@ -462,6 +502,7 @@ fn generar_pdf_personas(
 
 fn generar_html_reporte_personas(datos: &[PersonaReporte], request: &ReporteRequest, tipo_transaccion: &str) -> String {
     let total_general: f64 = datos.iter().map(|p| p.total).sum(); // <-- f64
+    let fecha_generacion = Utc::now().format("%d/%m/%Y %H:%M:%S").to_string();
     
     // Agrupar por territorio para mostrar totales por territorio
     let mut totales_por_territorio: std::collections::HashMap<String, f64> = std::collections::HashMap::new(); // <-- f64
@@ -492,11 +533,11 @@ fn generar_html_reporte_personas(datos: &[PersonaReporte], request: &ReporteRequ
     html.push_str(&format!("<p><strong>Moneda:</strong> {}</p>\n", request.moneda));
     html.push_str(&format!("<p><strong>Período:</strong> {} - {}</p>\n", request.fecha_inicio, request.fecha_fin));
     html.push_str(&format!("<p><strong>Tipo de diezmo:</strong> {}</p>\n", tipo_transaccion));
-    html.push_str(&format!("<p><strong>Fecha de generación:</strong> {}</p>\n", Utc::now().format("%d/%m/%Y %H:%M:%S")));
     html.push_str("</div>\n");
     
     html.push_str("<table>\n");
     html.push_str("<thead>\n<tr>\n");
+    html.push_str("<th>Fecha</th>\n");
     html.push_str("<th>ID</th>\n");
     html.push_str("<th>Nombre</th>\n");
     html.push_str("<th>Apellidos</th>\n");
@@ -513,19 +554,21 @@ fn generar_html_reporte_personas(datos: &[PersonaReporte], request: &ReporteRequ
         if !territorio_actual.is_empty() && territorio_actual != territorio_key {
             if let Some(total_territorio) = totales_por_territorio.get(&territorio_actual) {
                 html.push_str("<tr class='territorio-total'>\n");
+                html.push_str(&format!("<td>{}</td>\n", fecha_generacion));
                 html.push_str(&format!("<td colspan='5'><strong>TOTAL TERRITORIO: {}</strong></td>\n", territorio_actual));
-                html.push_str(&format!("<td><strong>{:.2}</strong></td>\n", total_territorio)); // <-- mostrar como real
+                html.push_str(&format!("<td><strong>{}</strong></td>\n", formatear_monto(*total_territorio, 2)));
                 html.push_str("</tr>\n");
             }
         }
         
         html.push_str("<tr>\n");
+        html.push_str(&format!("<td>{}</td>\n", fecha_generacion));
         html.push_str(&format!("<td>{}</td>\n", persona.id));
         html.push_str(&format!("<td>{}</td>\n", persona.nombre));
         html.push_str(&format!("<td>{}</td>\n", persona.apellidos));
         html.push_str(&format!("<td>{}</td>\n", persona.territorio_nombre));
         html.push_str(&format!("<td>{}</td>\n", persona.lider_territorio));
-        html.push_str(&format!("<td>{:.2}</td>\n", persona.total)); // <-- mostrar como real
+        html.push_str(&format!("<td>{}</td>\n", formatear_monto(persona.total, 2)));
         html.push_str("</tr>\n");
         
         territorio_actual = territorio_key;
@@ -535,15 +578,17 @@ fn generar_html_reporte_personas(datos: &[PersonaReporte], request: &ReporteRequ
     if !territorio_actual.is_empty() {
         if let Some(total_territorio) = totales_por_territorio.get(&territorio_actual) {
             html.push_str("<tr class='territorio-total'>\n");
+            html.push_str(&format!("<td>{}</td>\n", fecha_generacion));
             html.push_str(&format!("<td colspan='5'><strong>TOTAL TERRITORIO: {}</strong></td>\n", territorio_actual));
-            html.push_str(&format!("<td><strong>{:.2}</strong></td>\n", total_territorio)); // <-- mostrar como real
+            html.push_str(&format!("<td><strong>{}</strong></td>\n", formatear_monto(*total_territorio, 2)));
             html.push_str("</tr>\n");
         }
     }
     
     html.push_str("<tr class='total'>\n");
+    html.push_str(&format!("<td>{}</td>\n", fecha_generacion));
     html.push_str("<td colspan='5'><strong>TOTAL GENERAL</strong></td>\n");
-    html.push_str(&format!("<td><strong>{:.2}</strong></td>\n", total_general)); // <-- mostrar como real
+    html.push_str(&format!("<td><strong>{}</strong></td>\n", formatear_monto(total_general, 2)));
     html.push_str("</tr>\n");
     
     html.push_str("</tbody>\n</table>\n");

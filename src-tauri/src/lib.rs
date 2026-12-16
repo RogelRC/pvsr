@@ -1,5 +1,6 @@
 mod db;
 mod diezmos;
+mod denominaciones;
 mod territorios;
 mod usuarios;
 mod estadisticas; // Add the estadisticas module
@@ -63,6 +64,10 @@ pub fn run() {
             diezmos::total_diezmo_general_por_moneda,
             diezmos::diezmos_por_usuario_en_intervalo,
             diezmos::diezmos_por_usuario_y_fecha,
+            // Denominaciones de la calculadora
+            denominaciones::obtener_denominaciones,
+            denominaciones::agregar_denominacion,
+            denominaciones::eliminar_denominacion,
             // Estadisticas
             estadisticas::diezmo_total_por_mes,
             estadisticas::diezmo_total_por_territorio,

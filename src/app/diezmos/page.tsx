@@ -2,7 +2,7 @@
 
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { Ellipsis, Plus } from "lucide-react";
+import { Ellipsis, Plus, Trash2 } from "lucide-react";
 import {
   Table,
   TableBody,
@@ -49,12 +49,12 @@ import { Check, ChevronsUpDown, ListFilter } from "lucide-react";
 import { toast } from "sonner";
 import { Label } from "@/components/ui/label"
 import { cn } from "@/lib/utils";
+import { formatearDinero } from "@/lib/format";
 import {
   Popover,
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover"
-import { reverse } from "dns";
 
 
 interface Diezmo {
@@ -73,7 +73,7 @@ interface Usuario {
   nombre: string;
   apellidos: string;
   carnet_identidad: string;
-  territorio: number;
+  territorio: number | null;
   nombre_usuario: string; // Concatenated nombre + apellidos
   nombre_territorio: string; // From territorios.nombre
   lider_territorio: string; // From territorios.lider
@@ -84,6 +84,13 @@ interface Territorio {
   nombre: string;
   lider: string;
 }
+
+interface Denominacion {
+  id: number;
+  valor: number;
+}
+
+const formatearNumeroPlano = (valor: number) => String(Number(valor.toFixed(4)));
 
 export default function Diezmos() {
   const [monto, setMonto] = useState("");
@@ -117,18 +124,9 @@ export default function Diezmos() {
   const [searchMoneda, setSearchMoneda] = useState("");
   const [searchMonedaEdit, setSearchMonedaEdit] = useState("");
 
-  const [billetes, setBilletes] = useState({
-    1: 0,
-    3: 0,
-    5: 0,
-    10: 0,
-    20: 0,
-    50: 0,
-    100: 0,
-    200: 0,
-    500: 0,
-    1000: 0
-  });
+  const [denominaciones, setDenominaciones] = useState<Denominacion[]>([]);
+  const [billetes, setBilletes] = useState<Record<number, number>>({});
+  const [nuevaDenominacion, setNuevaDenominacion] = useState("");
   const [isCalculatorOpen, setIsCalculatorOpen] = useState(false);
 
   const DIEZMOS_POR_PAGINA = 50;
@@ -138,6 +136,7 @@ export default function Diezmos() {
     fetchDiezmos();
     fetchUsuarios();
     fetchTerritorios();
+    fetchDenominaciones();
   }, []);
 
   // Recargar usuarios cuando se carguen los territorios para incluir información del líder
@@ -176,11 +175,11 @@ export default function Diezmos() {
         return {
           id: u.id!,
           nombre: u.nombre,
-          apellidos: u.apellidos,
-          carnet_identidad: u.carnet_identidad,
-          territorio: u.territorio,
+          apellidos: u.apellidos ?? "",
+          carnet_identidad: u.carnet_identidad ?? "",
+          territorio: u.territorio ?? null,
           nombre_usuario: `${u.nombre} ${u.apellidos || ""}`.trim(),
-          nombre_territorio: territorio?.nombre || u.territorio.toString(),
+          nombre_territorio: territorio?.nombre || (u.territorio != null ? u.territorio.toString() : "Sin territorio"),
           lider_territorio: territorio?.lider || "",
         };
       });
@@ -204,19 +203,72 @@ export default function Diezmos() {
     }
   };
 
+  const fetchDenominaciones = async () => {
+    try {
+      const data = await invoke<Denominacion[]>("obtener_denominaciones");
+      const ordenadas = [...data].sort((a, b) => a.valor - b.valor);
+      setDenominaciones(ordenadas);
+      setBilletes(prev => {
+        const next: Record<number, number> = {};
+        for (const d of ordenadas) {
+          next[d.id] = prev[d.id] ?? 0;
+        }
+        return next;
+      });
+    } catch (error) {
+      console.error("Error al obtener denominaciones:", error);
+      toast.error("Error al cargar las denominaciones");
+    }
+  };
+
+  const handleAgregarDenominacion = async () => {
+    const valor = parseFloat(nuevaDenominacion);
+    if (!nuevaDenominacion || isNaN(valor) || valor <= 0) {
+      toast.error("Ingresa una denominación válida mayor que 0");
+      return;
+    }
+    try {
+      const data = await invoke<Denominacion[]>("agregar_denominacion", { valor });
+      const ordenadas = [...data].sort((a, b) => a.valor - b.valor);
+      setDenominaciones(ordenadas);
+      setBilletes(prev => {
+        const next: Record<number, number> = {};
+        for (const d of ordenadas) {
+          next[d.id] = prev[d.id] ?? 0;
+        }
+        return next;
+      });
+      setNuevaDenominacion("");
+    } catch (error) {
+      console.error("Error al agregar denominación:", error);
+      toast.error(String(error));
+    }
+  };
+
+  const handleEliminarDenominacion = async (id: number) => {
+    try {
+      const data = await invoke<Denominacion[]>("eliminar_denominacion", { id });
+      const ordenadas = [...data].sort((a, b) => a.valor - b.valor);
+      setDenominaciones(ordenadas);
+      setBilletes(prev => {
+        const next: Record<number, number> = { ...prev };
+        delete next[id];
+        return next;
+      });
+    } catch (error) {
+      console.error("Error al eliminar denominación:", error);
+      toast.error(String(error));
+    }
+  };
+
   // En handleSubmit y handleEdit, asegúrate de que el monto sea un número real (float) y no entero.
   const resetCalculator = () => {
-    setBilletes({
-      1: 0,
-      3: 0,
-      5: 0,
-      10: 0,
-      20: 0,
-      50: 0,
-      100: 0,
-      200: 0,
-      500: 0,
-      1000: 0
+    setBilletes(prev => {
+      const next: Record<number, number> = {};
+      for (const key of Object.keys(prev)) {
+        next[Number(key)] = 0;
+      }
+      return next;
     });
     setIsCalculatorOpen(false);
   };
@@ -422,13 +474,18 @@ export default function Diezmos() {
   // Obtener monedas únicas de los diezmos existentes
   const monedasUnicas = Array.from(new Set(diezmos.map(d => d.moneda))).sort();
 
+  const totalCalculadora = denominaciones.reduce(
+    (total, d) => total + d.valor * (billetes[d.id] || 0),
+    0
+  );
+
   // Filtrado avanzado de usuarios para el Select
   const filteredUsuarios = usuarios.filter((u) => {
     const matchId = filterId ? u.id.toString().includes(filterId) : true;
     const matchNombre = filterNombre ? u.nombre.toLowerCase().includes(filterNombre.toLowerCase()) : true;
-    const matchApellidos = filterApellidos ? u.apellidos.toLowerCase().includes(filterApellidos.toLowerCase()) : true;
+    const matchApellidos = filterApellidos ? (u.apellidos ?? "").toLowerCase().includes(filterApellidos.toLowerCase()) : true;
     const matchTerritorio = filterTerritorio ?
-      u.territorio.toString().includes(filterTerritorio) ||
+      (u.territorio?.toString() ?? "").includes(filterTerritorio) ||
       u.nombre_territorio.toLowerCase().includes(filterTerritorio.toLowerCase()) ||
       u.lider_territorio.toLowerCase().includes(filterTerritorio.toLowerCase()) : true;
     return matchId && matchNombre && matchApellidos && matchTerritorio;
@@ -764,73 +821,107 @@ export default function Diezmos() {
                   onChange={(e) => setMonto(e.target.value)}
                   className="flex-1"
                   />
-                  <Popover open={isCalculatorOpen} onOpenChange={setIsCalculatorOpen}>
-                  <PopoverTrigger asChild>
-                    <Button
-                    type="button"
-                    variant="outline"
-                    aria-label="Abrir calculadora"
-                    >
-                    <svg width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-                      <rect x="3" y="3" width="18" height="18" rx="2" />
-                      <rect x="7" y="7" width="10" height="4" rx="1" />
-                      <circle cx="8.5" cy="15.5" r="1" />
-                      <circle cx="12" cy="15.5" r="1" />
-                      <circle cx="15.5" cy="15.5" r="1" />
-                    </svg>
-                    </Button>
-                  </PopoverTrigger>
-                  <PopoverContent className="w-80">
-                    <div className="flex flex-col gap-4">
-                      <div className="space-y-2">
-                        <h4 className="font-medium text-center">Calculadora</h4>
-                        <div className="space-y-2">
-                          {Object.entries(billetes).map(([denominacion, cantidad]) => (
-                            <div key={denominacion} className="flex items-center justify-between">
-                              <Label className="w-16">Bs. {denominacion}</Label>
-                              <div className="flex items-center gap-2">
-                                <Input
-                                  type="number"
-                                  min="0"
-                                  value={cantidad}
-                                  onChange={(e) => {
-                                    const newValue = parseInt(e.target.value) || 0;
-                                    setBilletes(prev => ({
-                                      ...prev,
-                                      [denominacion]: newValue >= 0 ? newValue : 0
-                                    }));
-                                  }}
-                                  className="w-20"
-                                />
-                                <span className="w-20 text-muted-foreground text-right">= Bs. {parseInt(denominacion) * (cantidad || 0)}</span>
-                              </div>
-                            </div>
-                          ))}
+                  <Dialog open={isCalculatorOpen} onOpenChange={setIsCalculatorOpen}>
+                    <DialogTrigger asChild>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        aria-label="Abrir calculadora"
+                      >
+                        <svg width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                          <rect x="3" y="3" width="18" height="18" rx="2" />
+                          <rect x="7" y="7" width="10" height="4" rx="1" />
+                          <circle cx="8.5" cy="15.5" r="1" />
+                          <circle cx="12" cy="15.5" r="1" />
+                          <circle cx="15.5" cy="15.5" r="1" />
+                        </svg>
+                      </Button>
+                    </DialogTrigger>
+                    <DialogContent className="w-[95vw] max-w-4xl sm:max-w-4xl max-h-[90vh] overflow-y-auto">
+                      <DialogHeader>
+                        <DialogTitle className="text-center">Calculadora</DialogTitle>
+                      </DialogHeader>
+                      <div className="flex flex-col gap-4">
+                        <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
+                          <div className="flex-1">
+                            <Label htmlFor="nueva-denominacion" className="mb-1 block text-sm">
+                              Nueva denominación
+                            </Label>
+                            <Input
+                              id="nueva-denominacion"
+                              type="number"
+                              min="0"
+                              step="any"
+                              placeholder="Ej: 200"
+                              value={nuevaDenominacion}
+                              onChange={(e) => setNuevaDenominacion(e.target.value)}
+                            />
+                          </div>
+                          <Button type="button" onClick={handleAgregarDenominacion}>
+                            Agregar denominación
+                          </Button>
                         </div>
-                        <div className="border-t pt-2 mt-2 flex justify-between items-center">
+                        {denominaciones.length === 0 ? (
+                          <p className="py-4 text-center text-sm text-muted-foreground">
+                            No hay denominaciones. Agrega una para usar la calculadora.
+                          </p>
+                        ) : (
+                          <div className="grid grid-cols-1 gap-y-2">
+                            {denominaciones.map((d) => {
+                              const cantidad = billetes[d.id] || 0;
+                              return (
+                                <div key={d.id} className="flex items-center justify-between gap-2">
+                                  <Label className="w-20 shrink-0">Bs. {formatearDinero(d.valor)}</Label>
+                                  <div className="flex items-center gap-2">
+                                    <Input
+                                      type="number"
+                                      min="0"
+                                      step="1"
+                                      value={cantidad}
+                                      onChange={(e) => {
+                                        const newValue = parseInt(e.target.value) || 0;
+                                        setBilletes(prev => ({
+                                          ...prev,
+                                          [d.id]: newValue >= 0 ? newValue : 0
+                                        }));
+                                      }}
+                                      className="w-20"
+                                    />
+                                    <span className="w-28 text-right text-muted-foreground">
+                                      = Bs. {formatearDinero(d.valor * (cantidad || 0))}
+                                    </span>
+                                    <Button
+                                      type="button"
+                                      variant="ghost"
+                                      size="icon"
+                                      className="h-8 w-8 shrink-0 text-destructive"
+                                      aria-label={`Eliminar denominación ${formatearDinero(d.valor)}`}
+                                      onClick={() => handleEliminarDenominacion(d.id)}
+                                    >
+                                      <Trash2 className="h-4 w-4" />
+                                    </Button>
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        )}
+                        <div className="flex items-center justify-between border-t pt-2">
                           <span className="font-medium">Total:</span>
-                          <span className="font-bold">
-                            Bs. {Object.entries(billetes).reduce((total, [denominacion, cantidad]) => {
-                              return total + (parseInt(denominacion) * (cantidad || 0));
-                            }, 0)}
-                          </span>
+                          <span className="font-bold">Bs. {formatearDinero(totalCalculadora)}</span>
                         </div>
-                        <div className="flex justify-end gap-2 mt-2">
+                        <DialogFooter className="gap-2">
                           <Button
+                            type="button"
                             variant="outline"
                             size="sm"
                             onClick={() => {
-                              setBilletes({
-                                1: 0,
-                                3: 0,
-                                5: 0,
-                                10: 0,
-                                20: 0,
-                                50: 0,
-                                100: 0,
-                                200: 0,
-                                500: 0,
-                                1000: 0
+                              setBilletes(prev => {
+                                const next: Record<number, number> = {};
+                                for (const key of Object.keys(prev)) {
+                                  next[Number(key)] = 0;
+                                }
+                                return next;
                               });
                               setIsCalculatorOpen(false);
                             }}
@@ -838,22 +929,19 @@ export default function Diezmos() {
                             Limpiar
                           </Button>
                           <Button
+                            type="button"
                             size="sm"
                             onClick={() => {
-                              const total = Object.entries(billetes).reduce((sum, [denominacion, cantidad]) => {
-                                return sum + (parseInt(denominacion) * (cantidad || 0));
-                              }, 0);
-                              setMonto(total.toString());
+                              setMonto(formatearNumeroPlano(totalCalculadora));
                               setIsCalculatorOpen(false);
                             }}
                           >
                             Usar monto
                           </Button>
-                        </div>
+                        </DialogFooter>
                       </div>
-                    </div>
-                  </PopoverContent>
-                  </Popover>
+                    </DialogContent>
+                  </Dialog>
                 </div>
 
 
@@ -916,7 +1004,7 @@ export default function Diezmos() {
               {diezmosPagina.map((diezmo) => (
                 <TableRow key={diezmo.id}>
                   <TableCell className="font-medium">{diezmo.id}</TableCell>
-                  <TableCell>{diezmo.monto}</TableCell>
+                  <TableCell>{formatearDinero(diezmo.monto)}</TableCell>
                   <TableCell>{diezmo.moneda}</TableCell>
                   <TableCell>{diezmo.fecha}</TableCell>
                   <TableCell className="whitespace-normal break-words">{diezmo.nombre_usuario}</TableCell>

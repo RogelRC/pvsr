@@ -9,6 +9,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Bar } from "react-chartjs-2";
 import { Label } from "@/components/ui/label";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { formatearDinero } from "@/lib/format";
 import {
   Chart as ChartJS,
   CategoryScale,
@@ -17,6 +18,7 @@ import {
   Title,
   Tooltip,
   Legend,
+  TooltipItem,
 } from "chart.js";
 
 ChartJS.register(CategoryScale, LinearScale, BarElement, Title, Tooltip, Legend);
@@ -136,10 +138,19 @@ export default function Estadisticas() {
         display: true,
         text: "", // Set dynamically in TabsContent
       },
+      tooltip: {
+        callbacks: {
+          label: (context: TooltipItem<"bar">) =>
+            `${context.dataset.label ?? ""}: ${formatearDinero(context.parsed.y ?? 0)}`,
+        },
+      },
     },
     scales: {
       y: {
         beginAtZero: true,
+        ticks: {
+          callback: (value: string | number) => formatearDinero(Number(value)),
+        },
         title: {
           display: true,
           text: "Total (Monto)",

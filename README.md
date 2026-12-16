@@ -1,36 +1,39 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Sistema de Diezmos PVSR
 
-## Getting Started
+Aplicación de escritorio para la gestión de diezmos, usuarios, territorios, estadísticas y reportes (Excel/PDF).
 
-First, run the development server:
+Desarrollada con Next.js + Tauri y SQLite.
+
+## Descargar la build de Windows
+
+La build de Windows se genera automáticamente en GitHub Actions y se publica en la sección de Releases:
+
+- **Última build de Windows:** https://github.com/RogelRC/pvsr/releases/tag/windows-latest
+- **Todas las releases:** https://github.com/RogelRC/pvsr/releases
+
+Descarga el instalador `.exe` (NSIS) o `.msi` y ejecútalo en Windows.
+
+## Desarrollo
+
+Requisitos: Node.js, Rust y los requisitos de Tauri para Windows.
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm install
+npx tauri dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Compilar para Windows
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+```bash
+npm install
+npx tauri build
+```
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+Los instaladores se generan en:
 
-## Learn More
+- `src-tauri/target/release/bundle/nsis/`
+- `src-tauri/target/release/bundle/msi/`
 
-To learn more about Next.js, take a look at the following resources:
+## CI/CD
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+El workflow `.github/workflows/windows-build.yml` compila la aplicación en cada push a `main`, sube los instaladores como artefactos y actualiza la release `windows-latest`. Al crear un tag `v*` se publica una release versionada.

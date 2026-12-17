@@ -35,17 +35,45 @@ interface TotalPorTerritorio {
   total: number;
 }
 
+const formatearFechaISO = (fecha: Date) => {
+  const anio = fecha.getFullYear();
+  const mes = String(fecha.getMonth() + 1).padStart(2, "0");
+  const dia = String(fecha.getDate()).padStart(2, "0");
+  return `${anio}-${mes}-${dia}`;
+};
+
+// Últimos 12 meses naturales, incluyendo el mes actual
+const obtenerRangoUltimos12Meses = () => {
+  const hoy = new Date();
+  const inicio = new Date(hoy.getFullYear(), hoy.getMonth() - 11, 1);
+  const fin = new Date(hoy.getFullYear(), hoy.getMonth() + 1, 0);
+  return {
+    fechaInicio: formatearFechaISO(inicio),
+    fechaFin: formatearFechaISO(fin),
+  };
+};
+
 export default function Estadisticas() {
   const [totalPorMes, setTotalPorMes] = useState<TotalPorMes[]>([]);
   const [totalPorTerritorio, setTotalPorTerritorio] = useState<TotalPorTerritorio[]>([]);
-  const [fechaInicio, setFechaInicio] = useState("2025-01-01");
-  const [fechaFin, setFechaFin] = useState("2025-12-31");
+  const [fechaInicio, setFechaInicio] = useState("");
+  const [fechaFin, setFechaFin] = useState("");
+  const [rangoInicializado, setRangoInicializado] = useState(false);
   const [filtroTransferencia, setFiltroTransferencia] = useState("todos"); // "todos", "transferencias", "noTransferencias"
 
+  // Inicializar en el cliente para evitar diferencias de fecha entre el build y la ejecución
   useEffect(() => {
+    const rango = obtenerRangoUltimos12Meses();
+    setFechaInicio(rango.fechaInicio);
+    setFechaFin(rango.fechaFin);
+    setRangoInicializado(true);
+  }, []);
+
+  useEffect(() => {
+    if (!rangoInicializado) return;
     if (!validateDates()) return;
     fetchEstadisticas();
-  }, [fechaInicio, fechaFin, filtroTransferencia]);
+  }, [fechaInicio, fechaFin, filtroTransferencia, rangoInicializado]);
 
   const validateDates = () => {
     if (!fechaInicio || !fechaFin) {
